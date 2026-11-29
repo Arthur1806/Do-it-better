@@ -381,6 +381,21 @@ function iniciar() {
   if (!social.tratarConviteDoLink() && !talvezMostrarNovidades()) talvezMostrarResumo();
   setTimeout(() => social.talvezVincular(), 1200);
   talvezAvisarPerdaMutacao();
+  talvezAvisar3D();
+}
+
+/** v6.2: avisa uma única vez que os exercícios agora têm simulação 3D. */
+function talvezAvisar3D() {
+  try {
+    if (localStorage.getItem('dib-novidade-3d')) return;
+    localStorage.setItem('dib-novidade-3d', '1');
+  } catch (_) {
+    return;
+  }
+  setTimeout(() => {
+    if (document.querySelector('.sheet-raiz, .celebracao-raiz, .instalar-raiz, .onb-raiz')) return;
+    toast('Novo: veja cada exercício do seu treino em 3D 🧊', { acao: { rotulo: 'Ver', fn: () => irPara('treinos', { sub: 'treino' }) }, duracao: 7000 });
+  }, 3200);
 }
 if (!d.meta.onboardingFeito) {
   irPara('hoje');

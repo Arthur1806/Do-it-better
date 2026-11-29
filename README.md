@@ -8,6 +8,21 @@ App pessoal (PWA) para organizar o dia a dia como um jogo: você ganha **XP**, s
 
 ---
 
+## Novidades da versão 6.2 — Movimentos em 3D 🧊
+
+- **Veja cada exercício em 3D:** na aba **Treinos**, toque num exercício (ou no selo **3D**) e um boneco 3D faz o **movimento correto**, em loop, com o equipamento certo: barra, halteres, banco reto e inclinado, polia com corda/barra/triângulo, leg press, extensora, flexora, voador, barra fixa, degrau, colchonete, mochila...
+- **Interativo e feito para o celular:** arraste para **girar**, faça **pinça para zoom** e toque duas vezes para voltar à câmera inicial. Botões de vista (**3D, Frente, Lado, Costas, 360°**), **play/pausa** e **câmera lenta** (1× → 0,5× → 0,25× → 1,5×).
+- **A repetição ao vivo:** em cima do 3D aparece a fase ("Desce · 2 s", "Sobe · 1,2 s", "Contraia") e o contador de repetições.
+- **Músculos que acendem:** o principal em laranja e os auxiliares em âmbar, mais fortes na fase de esforço (dá para desligar no 💪).
+- **Como fazer:** passo a passo, erros para evitar, respiração, ritmo e equipamento de cada exercício — e, numa ficha, as séries, reps, carga e descanso, com navegação entre os exercícios.
+- **40 movimentos** (peito, costas, pernas, glúteos, panturrilha, ombros, bíceps, tríceps, abdômen e cardio). O app **reconhece o exercício pelo nome** (ex.: "Agachamento búlgaro" → afundo, "Hip thrust" → ponte). Se não reconhecer, mostra um movimento típico do grupo e você escolhe o certo — a escolha fica salva na ficha.
+- **Em todo lugar do treino:** no card do próximo treino (com miniaturas 3D de cada exercício), nas fichas, no **Treinando agora** (botão "Como fazer") e no editor de exercício (campo **Movimento 3D**).
+- **Guia de movimentos:** biblioteca com todos os movimentos e miniaturas, filtrada por grupo.
+- **O boneco é o seu personagem:** usa a sua cor de pele, cabelo, roupa, calça e tênis.
+- **Novo visual da aba Treino:** card do próximo treino com duração estimada e grupos, semana com volume, tempo e recordes, carrossel do guia 3D, fichas com atalho 3D e evolução de carga com miniaturas.
+- **Novo visual da Dieta:** próxima refeição com anel de tempo e alimentos em destaque; três anéis do dia (refeições, calorias e proteína); **linha do tempo** das refeições com marcador de **agora**.
+- Tudo funciona **offline**. O 3D usa o [Three.js](https://threejs.org) (licença MIT, em `js/vendor/`), carregado só quando é preciso; as miniaturas são geradas no próprio aparelho.
+
 ## Novidades da versão 6.1 — Dieta 🥗
 
 - **A aba Treinos agora tem Treino e Dieta:** um seletor no topo (igual ao da aba Tarefas) troca entre as fichas de treino e o seu **plano alimentar**.
@@ -122,7 +137,8 @@ do-it-better/
 ├── css/
 │   ├── style.css           ← visual base (tema escuro/claro, vidro fosco, listas, treino)
 │   ├── jogo.css            ← companheiro, missões, baú, loja, coleção, questionário, navegação
-│   └── personagem.css      ← pixel art, personagem, pet, editor, loja e horários
+│   ├── personagem.css      ← pixel art, personagem, pet, editor, loja e horários
+│   └── treino3d.css        ← tela 3D "Como fazer", guia de movimentos e o visual de Treino e Dieta
 ├── icons/
 │   ├── icon.svg            ← ícone original (vetor)
 │   ├── apple-touch-icon.png  (180×180, usado pelo iPhone)
@@ -146,7 +162,13 @@ do-it-better/
     ├── tarefas.js          ← aba Tarefas (seletor Rotina | Pendências)
     ├── rotina.js           ← lista da Rotina (checks diários, bônus, calendário)
     ├── pendencias.js       ← lista de Pendências (prazo, prioridade, etiquetas, desfazer)
-    ├── treinos.js          ← aba Treinos (fichas, rodízio, Treinando agora, evolução)
+    ├── aba-treinos.js      ← aba Treinos (seletor Treino | Dieta)
+    ├── treinos.js          ← fichas, rodízio, Treinando agora, evolução
+    ├── dieta.js            ← plano alimentar: refeições, horários, metas e linha do tempo
+    ├── sim3d.js            ← motor 3D: boneco articulado (cinemática inversa), músculos, equipamentos, câmera por toque
+    ├── movimentos.js       ← catálogo dos 40 movimentos (poses, músculos, passo a passo) e reconhecimento pelo nome
+    ├── guia3d.js           ← tela "Como fazer", miniaturas 3D e guia de movimentos
+    ├── vendor/three.module.min.js ← Three.js 0.170 (MIT), só carregado ao abrir o 3D
     ├── extras.js           ← água, notas rápidas, lista de compras, gastos do mês
     ├── perfil.js           ← aba Perfil (Jornada, Medalhas, Ajustes)
     ├── petaba.js           ← aba Pet (Cuidar, Personagem, Loja, Coleção)
@@ -305,6 +327,7 @@ Seus dados **não se perdem** na atualização.
 - **Nova roupa/cabelo/chapéu:** desenhe a grade em `js/pixel.js` (16 colunas; cada letra é uma cor) e adicione a linha em `ESTILOS` em `js/visual.js` com a raridade e a forma de desbloquear.
 - **Nova cor:** adicione em `CORES` em `js/visual.js`.
 - **Nova missão:** adicione em `CATALOGO` em `js/missoes.js`.
+- **Novo movimento 3D:** adicione em `MOVIMENTOS` (`js/movimentos.js`) as poses-chave (onde ficam pelve, mãos e pés; cotovelos e joelhos se ajeitam sozinhos), a sequência, os músculos e o passo a passo; depois uma regra em `REGRAS` para reconhecer o nome.
 - **Novo item ou tema na loja:** `ITENS` e `TEMAS` em `js/loja.js`.
 - **Novo tipo de bloco no painel:** veja o comentário no topo de `js/painel.js`.
 - Depois de qualquer mudança, lembre de aumentar a `VERSAO` no `sw.js`.

@@ -7,7 +7,7 @@
 // Se criar um arquivo novo, adicione-o também na lista ARQUIVOS.
 // =============================================================
 
-const VERSAO = '6.1.0';
+const VERSAO = '6.2.0';
 const CACHE = `do-it-better-v${VERSAO}`;
 
 // Todos os caminhos são relativos (o site roda em /do-it-better/)
@@ -19,6 +19,7 @@ const ARQUIVOS = [
   './css/style.css',
   './css/jogo.css',
   './css/personagem.css',
+  './css/treino3d.css',
   './js/app.js',
   './js/store.js',
   './js/utils.js',
@@ -37,6 +38,10 @@ const ARQUIVOS = [
   './js/treinos.js',
   './js/aba-treinos.js',
   './js/dieta.js',
+  './js/sim3d.js',
+  './js/movimentos.js',
+  './js/guia3d.js',
+  './js/vendor/three.module.min.js',
   './js/extras.js',
   './js/perfil.js',
   './js/personagens.js',

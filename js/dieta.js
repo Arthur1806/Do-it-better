@@ -236,65 +236,69 @@ export function render(el) {
   const outros = dieta.refeicoes.filter((r) => !valeNoDia(r, hoje)).sort(porHorario);
   const res = resumoDieta(hoje);
   const prox = proximaRefeicao();
+  const agora = horaAtual();
 
   if (!dieta.refeicoes.length) {
     el.innerHTML = `<header class="cabecalho"><h1 class="titulo-tela">Dieta</h1></header>
-      ${vazioHTML('🥗', 'Monte seu plano alimentar', 'Coloque suas refeições, horários e o que comer em cada uma. O app avisa a próxima refeição e cada uma cumprida vale XP.',
-        `<div class="botoes-coluna">
-          <button class="btn primario" data-acao="refeicao-nova">${ICONE_MAIS} Criar refeição</button>
-          <button class="btn secundario" data-acao="dieta-modelo">Usar um modelo (6 refeições)</button>
-        </div>`)}`;
+      <section class="card dt-vazio">
+        <div class="dt-vazio-emojis" aria-hidden="true"><span>🍳</span><span>🥗</span><span>🍛</span><span>🥤</span><span>🍎</span></div>
+        <h2>Monte seu plano alimentar</h2>
+        <p>Coloque suas refeições, horários e o que comer em cada uma. O app avisa a próxima refeição e cada uma cumprida vale XP.</p>
+        <div class="botoes-coluna">
+          <button class="btn primario largo" data-acao="refeicao-nova">${ICONE_MAIS} Criar refeição</button>
+          <button class="btn secundario largo" data-acao="dieta-modelo">Usar um modelo (6 refeições)</button>
+        </div>
+      </section>`;
     return;
   }
 
   // ---------- destaque: próxima refeição ----------
   let destaque;
   if (!deHoje.length) {
-    destaque = `<section class="card destaque-treino destaque-dieta">
-      <small class="rotulo-neon">DIETA DE HOJE</small>
-      <h2 class="gradiente-texto">Dia livre</h2>
-      <p>Nenhuma refeição do plano vale hoje.</p>
+    destaque = `<section class="card dt-hero livre">
+      <div class="dt-hero-topo">
+        <div class="dt-emoji-anel"><span class="dt-emoji">😌</span></div>
+        <div class="dt-hero-tit"><small class="rotulo-neon">DIETA DE HOJE</small><h2>Dia livre</h2><p>Nenhuma refeição do plano vale hoje.</p></div>
+      </div>
     </section>`;
   } else if (!prox) {
-    destaque = `<section class="card destaque-treino destaque-dieta completa">
-      <small class="rotulo-neon">DIETA DE HOJE</small>
-      <h2 class="gradiente-texto">Tudo certo! 🎉</h2>
-      <p>Você cumpriu as ${res.total} refeições de hoje${res.kcal ? ` · ${formatarNumero(res.kcal)} kcal` : ''}.</p>
+    destaque = `<section class="card dt-hero completa">
+      <div class="dt-hero-topo">
+        <div class="dt-emoji-anel">${anel(1, { tam: 92, esp: 6, classe: 'dt-anel-tempo' })}<span class="dt-emoji">🎉</span></div>
+        <div class="dt-hero-tit"><small class="rotulo-neon">DIETA DE HOJE</small><h2>Tudo certo!</h2>
+        <p>Você cumpriu as ${res.total} refeições de hoje${res.kcal ? ` · ${formatarNumero(res.kcal)} kcal` : ''}.</p></div>
+      </div>
     </section>`;
   } else {
     const s = situacao(prox);
-    const rotulo = s.tipo === 'agora' ? '● HORA DE COMER' : s.tipo === 'atrasada' ? '⚠️ REFEIÇÃO ATRASADA' : 'PRÓXIMA REFEIÇÃO';
-    destaque = `<section class="card destaque-treino destaque-dieta ${s.tipo === 'agora' || s.tipo === 'logo' ? 'andamento' : ''} ${s.tipo === 'atrasada' ? 'atrasada' : ''}">
-      <small class="rotulo-neon">${rotulo}</small>
-      <div class="dieta-prox-topo">
-        <span class="dieta-emoji">${esc(prox.emoji || '🍽️')}</span>
-        <div>
-          <h2 class="gradiente-texto">${esc(prox.nome)}</h2>
-          <p>${prox.horario ? `às <b>${prox.horario}</b> · ` : ''}${esc(s.texto)}</p>
+    const rotulo = s.tipo === 'agora' ? '● HORA DE COMER' : s.tipo === 'atrasada' ? '⚠️ REFEIÇÃO ATRASADA' : s.tipo === 'logo' ? '● ESTÁ CHEGANDO' : 'PRÓXIMA REFEIÇÃO';
+    // anel do tempo: enche nas 3 horas antes do horário
+    const pct = s.tipo === 'cedo' && s.falta ? Math.max(0.04, 1 - s.falta / 180) : 1;
+    const macros = [prox.kcal ? `<span>🔥 ${formatarNumero(prox.kcal)} kcal</span>` : '', prox.proteina ? `<span>💪 ${formatarNumero(prox.proteina)} g prot.</span>` : ''].join('');
+    destaque = `<section class="card dt-hero ${s.tipo}">
+      <div class="dt-hero-topo">
+        <div class="dt-emoji-anel">${anel(pct, { tam: 92, esp: 6, classe: 'dt-anel-tempo' })}<span class="dt-emoji">${esc(prox.emoji || '🍽️')}</span></div>
+        <div class="dt-hero-tit">
+          <small class="rotulo-neon">${rotulo}</small>
+          <h2>${esc(prox.nome)}</h2>
+          <div class="dt-hora">${prox.horario ? `<b>${prox.horario}</b>` : ''}<span class="dt-status ${s.tipo}">${esc(s.texto)}</span></div>
         </div>
       </div>
-      ${(prox.itens || []).length ? `<ul class="lista-ex-resumo">
-        ${prox.itens.map((i) => `<li><span>${esc(i.nome)}</span><small>${esc(i.qtd || '')}</small></li>`).join('')}
-      </ul>` : ''}
-      ${textoMacros(prox) ? `<small class="dieta-macros">${textoMacros(prox)}</small>` : ''}
+      ${(prox.itens || []).length ? `<div class="dt-alimentos">${prox.itens.map((i) => `<span class="dt-alimento">${i.qtd ? `<b>${esc(i.qtd)}</b>` : ''}${esc(i.nome)}</span>`).join('')}</div>` : ''}
+      ${macros ? `<div class="dt-macros">${macros}</div>` : ''}
       ${prox.obs ? `<p class="dieta-obs">📝 ${esc(prox.obs)}</p>` : ''}
-      <div class="botoes-linha">
-        <button class="btn primario largo" data-acao="refeicao-marcar" data-id="${prox.id}">${ICONE_CHECK} Comi · +${xpRefeicaoAgora(prox)} XP</button>
-      </div>
+      <button class="btn primario largo dt-comi" data-acao="refeicao-marcar" data-id="${prox.id}">${ICONE_CHECK} Comi · +${xpRefeicaoAgora(prox)} XP</button>
     </section>`;
   }
 
-  // ---------- resumo do dia ----------
-  const metaK = dieta.metaKcal || 0;
-  const metaP = dieta.metaProteina || 0;
-  const linhaMeta = (rot, feito, plano, meta, un) => {
-    if (!meta && !plano) return '';
-    const alvo = meta || plano;
-    return `<div class="dieta-meta-linha">
-      <span>${rot}</span><b>${formatarNumero(feito)}<small> / ${formatarNumero(alvo)} ${un}</small></b>
-      <div class="barra fina"><div class="barra-fill" style="width:${Math.min(100, alvo ? (feito / alvo) * 100 : 0)}%"></div></div>
+  // ---------- resumo do dia: 3 anéis ----------
+  const alvoK = dieta.metaKcal || res.kcalPlano;
+  const alvoP = dieta.metaProteina || res.proteinaPlano;
+  const anelMeta = (classe, rot, feito, alvo, un) => `<div class="dt-anel ${classe}">
+      ${anel(alvo ? feito / alvo : 0, { tam: 78, esp: 8, html: alvo ? `<strong>${alvo ? Math.round((feito / alvo) * 100) : 0}<small>%</small></strong>` : '<strong>—</strong>' })}
+      <span>${rot}</span>
+      <small>${alvo ? `${formatarNumero(feito)} / ${formatarNumero(alvo)} ${un}` : 'sem meta'}</small>
     </div>`;
-  };
   const dias = diasDaSemana(hoje);
   const semana = dias.map((dia) => {
     const r = dia <= hoje ? resumoDieta(dia) : null;
@@ -302,37 +306,55 @@ export function render(el) {
     if (r && r.total) cls = r.feitas >= r.total ? 'on' : r.feitas > 0 ? 'meio' : '';
     return `<span class="${cls} ${dia === hoje ? 'hoje' : ''}" title="${r ? `${r.feitas}/${r.total}` : ''}">${DIAS_LETRA[diaSemana(dia)]}</span>`;
   }).join('');
-
-  const resumo = `<section class="card meta-semana resumo-dieta">
-    ${anel(res.total ? res.feitas / res.total : 0, { tam: 76, esp: 8, html: `<strong>${res.feitas}</strong><small>/${res.total}</small>` })}
-    <div class="meta-info">
+  const resumo = `<section class="card dt-resumo">
+    <div class="dt-resumo-topo">
       <div class="resumo-titulo">${!res.total ? 'Sem refeições hoje' : res.feitas >= res.total ? 'Dieta de hoje completa! 🥗' : `Faltam ${plural(res.total - res.feitas, 'refeição', 'refeições')}`}</div>
-      ${linhaMeta('🔥 Calorias', res.kcal, res.kcalPlano, metaK, 'kcal')}
-      ${linhaMeta('💪 Proteína', res.proteina, res.proteinaPlano, metaP, 'g')}
-      <div class="semana-pontos">${semana}</div>
-      <button class="btn-texto" data-acao="dieta-metas">${metaK || metaP ? 'Alterar metas' : 'Definir metas'}</button>
+      <button class="btn-texto" data-acao="dieta-metas">${dieta.metaKcal || dieta.metaProteina ? 'Metas' : 'Definir metas'}</button>
     </div>
+    <div class="dt-aneis">
+      <div class="dt-anel ref">
+        ${anel(res.total ? res.feitas / res.total : 0, { tam: 78, esp: 8, html: `<strong>${res.feitas}<small>/${res.total}</small></strong>` })}
+        <span>Refeições</span><small>${res.total ? `${Math.round((res.feitas / res.total) * 100)}% do dia` : '—'}</small>
+      </div>
+      ${anelMeta('kcal', 'Calorias', res.kcal, alvoK, 'kcal')}
+      ${anelMeta('prot', 'Proteína', res.proteina, alvoP, 'g')}
+    </div>
+    <div class="dt-semana"><small>Semana</small><div class="semana-pontos">${semana}</div></div>
   </section>`;
 
-  // ---------- lista de hoje ----------
-  const linha = (r) => {
+  // ---------- linha do tempo de hoje ----------
+  let marcouAgora = false;
+  const marcadorAgora = () => `<div class="dt-agora" aria-hidden="true"><span>agora · ${agora}</span></div>`;
+  const item = (r) => {
     const marca = marcaRefeicao(r.id);
     const feito = !!marca;
     const s = situacao(r);
     const atrasado = s.tipo === 'atrasada';
+    const perto = s.tipo === 'logo' || s.tipo === 'agora';
     let sub = textoItens(r) || 'toque para ver os detalhes';
     if (feito && marca.comHorario && marca.fator < 1) sub = `✓ com atraso · ${Math.round(marca.fator * 100)}% do XP`;
     const macros = textoMacros(r);
-    return `<div class="item-linha ${feito ? 'feito' : ''} ${atrasado ? 'atrasado' : ''}">
-      <button class="check-circulo ${feito ? 'on' : ''}" data-acao="refeicao-marcar" data-id="${r.id}" aria-label="${feito ? 'Desmarcar' : 'Marcar'} ${esc(r.nome)}">${ICONE_CHECK}</button>
-      <button class="item-info" data-acao="refeicao-ver" data-id="${r.id}">
-        <span class="item-nome"><span class="item-emoji">${esc(r.emoji || '🍽️')}</span>${esc(r.nome)}</span>
-        <span class="item-sub ${atrasado ? 'texto-atraso' : ''}">${esc(sub)}${macros && !feito ? ` · ${macros}` : ''}</span>
-      </button>
-      ${r.horario ? `<span class="hora-chip ${feito ? '' : atrasado ? 'atrasado' : s.tipo === 'logo' || s.tipo === 'agora' ? 'perto' : ''}">${r.horario}</span>` : ''}
-      <span class="xp-badge ${atrasado ? 'reduzido' : ''}">${feito ? '' : `+${xpRefeicaoAgora(r)}`}</span>
+    let antes = '';
+    if (!marcouAgora && r.horario && r.horario > agora) {
+      marcouAgora = true;
+      antes = marcadorAgora();
+    }
+    return `${antes}<div class="dt-item ${feito ? 'feito' : ''} ${atrasado ? 'atrasado' : ''} ${perto ? 'perto' : ''} ${prox && prox.id === r.id ? 'proxima' : ''}">
+      <div class="dt-hora-col">${r.horario ? `<b>${r.horario}</b>` : '<b>—</b>'}</div>
+      <div class="dt-trilho"><i></i></div>
+      <div class="dt-card">
+        <button class="dt-card-info" data-acao="refeicao-ver" data-id="${r.id}">
+          <span class="dt-card-emoji">${esc(r.emoji || '🍽️')}</span>
+          <span class="dt-card-txt"><b>${esc(r.nome)}</b><small class="${atrasado ? 'texto-atraso' : ''}">${esc(sub)}</small>${macros && !feito ? `<small class="dt-card-macro">${macros}</small>` : ''}</span>
+        </button>
+        <div class="dt-card-acao">
+          ${feito ? '' : `<span class="xp-badge ${atrasado ? 'reduzido' : ''}">+${xpRefeicaoAgora(r)}</span>`}
+          <button class="check-circulo ${feito ? 'on' : ''}" data-acao="refeicao-marcar" data-id="${r.id}" aria-label="${feito ? 'Desmarcar' : 'Marcar'} ${esc(r.nome)}">${ICONE_CHECK}</button>
+        </div>
+      </div>
     </div>`;
   };
+  const linhaTempo = deHoje.map(item).join('') + (!marcouAgora && deHoje.some((r) => r.horario) ? marcadorAgora() : '');
 
   el.innerHTML = `
     <header class="cabecalho"><h1 class="titulo-tela">Dieta</h1></header>
@@ -342,7 +364,7 @@ export function render(el) {
       <h2 class="secao-titulo">Refeições de hoje</h2>
       <button class="btn-texto" data-acao="refeicao-nova">${ICONE_MAIS} Refeição</button>
     </div>
-    ${deHoje.length ? `<div class="lista card">${deHoje.map(linha).join('')}</div>` : vazioHTML('😌', 'Dia livre', 'Nenhuma refeição programada para hoje.')}
+    ${deHoje.length ? `<div class="dt-linha">${linhaTempo}</div>` : vazioHTML('😌', 'Dia livre', 'Nenhuma refeição programada para hoje.')}
     <p class="dica">Comer até 1h depois do horário vale XP cheio (+${d.ajustes.xp.refeicao}). Todas as refeições do dia: +${d.ajustes.xp.dietaBonus} XP de bônus.</p>
     ${outros.length ? `<h2 class="secao-titulo">Em outros dias</h2>
       <div class="lista card apagada">${outros.map((r) => `<button class="item-linha clicavel" data-acao="refeicao-ver" data-id="${r.id}">

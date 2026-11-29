@@ -18,6 +18,8 @@ import {
   ICONE_CHECK, ICONE_ALCA, ICONE_LIXO, ICONE_MAIS, ICONE_MENOS, ICONE_SETA_BAIXO, ICONE_SETA_DIR,
 } from './ui.js';
 import { anel, linha } from './graficos.js';
+import { abrirGuia, abrirBiblioteca, itensDeExercicios, movimentoDe, miniHTML, preencherMiniaturas, preaquecer, ICONE_3D } from './guia3d.js';
+import { listaMovimentos } from './movimentos.js';
 
 export const GRUPOS = ['Peito', 'Costas', 'Pernas', 'Ombros', 'Bíceps', 'Tríceps', 'Abdômen', 'Glúteos', 'Panturrilha', 'Cardio', 'Outro'];
 
@@ -88,7 +90,7 @@ function exerciciosComHistorico() {
       if (!ex.series.length) continue;
       const k = chaveEx(ex.nome);
       const max = Math.max(...ex.series.map((x) => x.carga));
-      const atual = mapa.get(k) || { chave: k, nome: ex.nome, grupo: ex.grupo, pr: 0, vezes: 0 };
+      const atual = mapa.get(k) || { chave: k, nome: ex.nome, grupo: ex.grupo, anim: ex.anim, pr: 0, vezes: 0 };
       atual.pr = Math.max(atual.pr, max);
       atual.vezes++;
       mapa.set(k, atual);
@@ -139,8 +141,56 @@ export function montar(el) {
         verTodasSessoes = !verTodasSessoes;
         render(el);
         break;
+      case 'ver3d': {
+        const f = dados().treinos.fichas.find((x) => x.id === b.dataset.ficha);
+        if (f && f.exercicios.length) abrirGuia({ itens: itensDeExercicios(f.exercicios), indice: Number(b.dataset.i) || 0, titulo: f.nome, aoTrocar: salvarAnim });
+        break;
+      }
+      case 'ver3d-mov':
+        abrirGuia({ itens: [{ id: b.dataset.mov }], titulo: 'Guia de movimentos' });
+        break;
+      case 'ver3d-ex': {
+        const ex = exerciciosComHistorico().find((x) => x.chave === b.dataset.chave);
+        if (ex) abrirGuia({ itens: [{ nome: ex.nome, grupo: ex.grupo, anim: ex.anim }], titulo: 'Como fazer' });
+        break;
+      }
+      case 'biblioteca':
+        abrirBiblioteca();
+        break;
     }
   });
+}
+
+/** A pessoa escolheu outro movimento 3D para um exercício: salva na ficha. */
+export function salvarAnim(item, id) {
+  if (!item || !item.exId) return;
+  alterar(() => {
+    const d = dados();
+    for (const f of d.treinos.fichas) for (const e of f.exercicios) if (e.id === item.exId) e.anim = id;
+    const t = d.treinos.emAndamento;
+    if (t) for (const e of t.exercicios) if (e.exId === item.exId) e.anim = id;
+  });
+}
+
+/** Duração estimada de uma ficha (minutos, arredondado de 5 em 5). */
+function duracaoFicha(f) {
+  let seg = 0;
+  for (const e of f.exercicios) seg += (e.series || 3) * ((e.reps || 10) * 3 + (e.descanso || 60));
+  return Math.max(10, Math.round(seg / 60 / 5) * 5);
+}
+
+/** Destaques do guia: os exercícios da próxima ficha + alguns da biblioteca. */
+function destaquesGuia(prox) {
+  const ids = [];
+  if (prox) for (const e of prox.exercicios) {
+    const id = movimentoDe(e);
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  for (const m of listaMovimentos()) {
+    if (ids.length >= 8) break;
+    if (!ids.includes(m.id) && ['agachamento', 'flexao', 'prancha', 'puxada', 'supino_reto', 'rosca_direta', 'terra', 'burpee'].includes(m.id)) ids.push(m.id);
+  }
+  return ids.slice(0, 8);
 }
 
 export function render(el) {
@@ -156,23 +206,50 @@ export function render(el) {
   const exercicios = exerciciosComHistorico();
   if (!t.fichas.length) editandoFichas = false;
 
+  // ---------- destaque (próximo treino / em andamento) ----------
+  const linhaEx = (f, e, i) => `<li><button class="tr-ex" data-acao="ver3d" data-ficha="${f.id}" data-i="${i}" aria-label="Ver ${esc(e.nome)} em 3D">
+      ${miniHTML(movimentoDe(e))}
+      <span class="tr-ex-info"><b>${esc(e.nome)}</b><small>${e.series}×${e.reps}${e.carga ? ` · ${kg(e.carga)} kg` : ''}</small></span>
+      <span class="tr-3d">${ICONE_3D}<span>3D</span></span>
+    </button></li>`;
   let destaque;
   if (andamento) {
-    destaque = `<section class="card destaque-treino andamento">
-      <small class="rotulo-neon">● TREINO EM ANDAMENTO</small>
-      <h2 class="gradiente-texto">${esc(andamento.fichaNome)}</h2>
-      <p>Começou às ${new Date(andamento.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${formatarDuracao((Date.now() - andamento.inicio) / 1000)}</p>
-      <button class="btn primario largo" data-acao="continuar">Continuar treino</button>
+    const { total, feitas } = contarSeries(andamento);
+    const f = t.fichas.find((x) => x.id === andamento.fichaId);
+    destaque = `<section class="card tr-hero andamento">
+      <div class="tr-hero-topo">
+        <span class="tr-letra">${esc(letraFicha(andamento.fichaNome))}</span>
+        <div class="tr-hero-tit">
+          <small class="rotulo-neon">● TREINO EM ANDAMENTO</small>
+          <h2>${esc(andamento.fichaNome)}</h2>
+          <div class="tr-tags"><span>⏱️ ${formatarDuracao((Date.now() - andamento.inicio) / 1000)}</span><span>${feitas}/${total} séries</span></div>
+        </div>
+      </div>
+      <div class="barra fina"><div class="barra-fill" style="width:${total ? (feitas / total) * 100 : 0}%"></div></div>
+      <div class="botoes-linha">
+        <button class="btn primario largo" data-acao="continuar">Continuar treino</button>
+        ${f && f.exercicios.length ? `<button class="btn secundario" data-acao="ver3d" data-ficha="${f.id}" data-i="0">${ICONE_3D} 3D</button>` : ''}
+      </div>
     </section>`;
   } else if (prox) {
-    destaque = `<section class="card destaque-treino">
-      <small class="rotulo-neon">PRÓXIMO TREINO</small>
-      <h2 class="gradiente-texto">${esc(prox.nome)}</h2>
-      <ul class="lista-ex-resumo">
-        ${prox.exercicios.map((e) => `<li><span>${esc(e.nome)}</span><small>${e.series}×${e.reps} · ${kg(e.carga)} kg</small></li>`).join('') || '<li><span>Sem exercícios ainda</span></li>'}
-      </ul>
+    const grupos = [...new Set(prox.exercicios.map((e) => e.grupo))].slice(0, 3).join(' · ');
+    destaque = `<section class="card tr-hero">
+      <div class="tr-hero-topo">
+        <span class="tr-letra">${esc(letraFicha(prox.nome))}</span>
+        <div class="tr-hero-tit">
+          <small class="rotulo-neon">PRÓXIMO TREINO</small>
+          <h2>${esc(prox.nome)}</h2>
+          <div class="tr-tags">
+            <span>${plural(prox.exercicios.length, 'exercício', 'exercícios')}</span>
+            ${prox.exercicios.length ? `<span>~${duracaoFicha(prox)} min</span>` : ''}
+            ${grupos ? `<span>${esc(grupos)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+      ${prox.exercicios.length ? `<ul class="tr-ex-lista">${prox.exercicios.map((e, i) => linhaEx(prox, e, i)).join('')}</ul>
+        <p class="tr-dica">${ICONE_3D} Toque num exercício para ver o movimento em 3D</p>` : '<p class="dica">Sem exercícios ainda.</p>'}
       <div class="botoes-linha">
-        <button class="btn primario largo" data-acao="comecar" data-id="${prox.id}">Começar treino</button>
+        <button class="btn primario largo" data-acao="comecar" data-id="${prox.id}">▶ Começar treino</button>
         ${t.fichas.length > 1 ? '<button class="btn secundario" data-acao="trocar">Trocar</button>' : ''}
       </div>
     </section>`;
@@ -180,6 +257,52 @@ export function render(el) {
     destaque = vazioHTML('🏋️', 'Nenhuma ficha de treino', 'Monte sua primeira ficha e transforme cada treino em XP.', `<button class="btn primario" data-acao="nova-ficha">${ICONE_MAIS} Criar ficha</button>`);
   }
 
+  // ---------- semana ----------
+  const volumeSemana = semana.reduce((v, s) => v + (s.volume || 0), 0);
+  const tempoSemana = semana.reduce((v, s) => v + (s.duracao || 0), 0);
+  const limite30 = Date.now() - 30 * 86400000;
+  const recordesMes = t.sessoes.filter((s) => s.inicio >= limite30).reduce((n, s) => n + ((s.recordes || []).length), 0);
+  const faltam = Math.max(0, meta - semana.length);
+  const semanaHTML = `<section class="card tr-semana">
+    <div class="tr-semana-topo">
+      ${anel(meta ? semana.length / meta : 0, { tam: 74, esp: 8, html: `<strong>${semana.length}</strong><small>/${meta}</small>` })}
+      <div class="meta-info">
+        <div class="resumo-titulo">${faltam ? `Falta${faltam > 1 ? 'm' : ''} ${faltam} treino${faltam > 1 ? 's' : ''} na semana` : 'Meta da semana batida! 🎯'}</div>
+        <div class="semana-pontos">
+          ${diasDaSemana(hojeKey()).map((dia) => `<span class="${diasTreinados.has(dia) ? 'on' : ''} ${dia === hojeKey() ? 'hoje' : ''}">${DIAS_LETRA[diaSemana(dia)]}</span>`).join('')}
+        </div>
+        <button class="btn-texto" data-acao="meta">Alterar meta</button>
+      </div>
+    </div>
+    <div class="tr-mini-stats">
+      <div><small>Volume</small><b>${formatarNumero(Math.round(volumeSemana))}<i> kg</i></b></div>
+      <div><small>Tempo</small><b>${tempoSemana ? duracaoAmigavel(tempoSemana) : '0min'}</b></div>
+      <div><small>Recordes</small><b>${recordesMes} 🏆</b></div>
+    </div>
+  </section>`;
+
+  // ---------- guia de movimentos 3D ----------
+  const dest = destaquesGuia(prox);
+  const movs = listaMovimentos();
+  const guiaHTML = `<section class="tr-guia card">
+    <div class="tr-guia-topo">
+      <div>
+        <small class="rotulo-neon">NOVO · 3D INTERATIVO</small>
+        <h3>Guia de movimentos</h3>
+        <p>Veja o boneco fazendo cada exercício do jeito certo. Gire, dê zoom e use a câmera lenta.</p>
+      </div>
+      <span class="tr-guia-cubo" aria-hidden="true">${ICONE_3D}</span>
+    </div>
+    <div class="tr-guia-trilho">
+      ${dest.map((id) => {
+        const m = movs.find((x) => x.id === id);
+        return m ? `<button class="tr-guia-card" data-acao="ver3d-mov" data-mov="${id}">${miniHTML(id, 'grande')}<span>${esc(m.nome)}</span><small>${esc(m.grupo)}</small></button>` : '';
+      }).join('')}
+      <button class="tr-guia-card todos" data-acao="biblioteca"><span class="tr-guia-mais">${ICONE_SETA_DIR}</span><span>Ver todos</span><small>${movs.length} movimentos</small></button>
+    </div>
+  </section>`;
+
+  // ---------- fichas ----------
   const fichaHTML = (f) => {
     const ehProx = !andamento && prox && prox.id === f.id;
     const grupos = [...new Set(f.exercicios.map((e) => e.grupo))].join(', ');
@@ -187,29 +310,19 @@ export function render(el) {
       ${editandoFichas ? `<span class="alca" aria-label="Arrastar">${ICONE_ALCA}</span>` : ''}
       <span class="ficha-letra">${esc(letraFicha(f.nome))}</span>
       <button class="ficha-info" data-acao="editar-ficha" data-id="${f.id}">
-        <strong>${esc(f.nome)}</strong>
+        <strong>${esc(f.nome)} ${ehProx ? '<span class="tag tag-neon">Próximo</span>' : ''}</strong>
         <small>${plural(f.exercicios.length, 'exercício', 'exercícios')}${grupos ? ` · ${esc(grupos)}` : ''}</small>
       </button>
-      ${ehProx ? '<span class="tag tag-neon">Próximo</span>' : ''}
+      ${!editandoFichas && f.exercicios.length ? `<button class="btn-icone ficha-3d" data-acao="ver3d" data-ficha="${f.id}" data-i="0" aria-label="Ver movimentos de ${esc(f.nome)} em 3D">${ICONE_3D}</button>` : ''}
       ${!editandoFichas && !andamento ? `<button class="btn-icone play" data-acao="comecar" data-id="${f.id}" aria-label="Começar ${esc(f.nome)}">▶</button>` : ''}
     </div>`;
   };
 
   el.innerHTML = `
     <header class="cabecalho"><h1 class="titulo-tela">Treinos</h1></header>
-
     ${destaque}
-
-    <section class="card meta-semana">
-      ${anel(meta ? semana.length / meta : 0, { tam: 76, esp: 8, html: `<strong>${semana.length}</strong><small>/${meta}</small>` })}
-      <div class="meta-info">
-        <div class="resumo-titulo">${semana.length >= meta ? 'Meta da semana batida! 🎯' : `Faltam ${meta - semana.length} treino${meta - semana.length > 1 ? 's' : ''} na semana`}</div>
-        <div class="semana-pontos">
-          ${diasDaSemana(hojeKey()).map((dia) => `<span class="${diasTreinados.has(dia) ? 'on' : ''} ${dia === hojeKey() ? 'hoje' : ''}">${DIAS_LETRA[diaSemana(dia)]}</span>`).join('')}
-        </div>
-        <button class="btn-texto" data-acao="meta">Alterar meta</button>
-      </div>
-    </section>
+    ${semanaHTML}
+    ${guiaHTML}
 
     <div class="secao-cab">
       <h2 class="secao-titulo">Fichas</h2>
@@ -220,10 +333,11 @@ export function render(el) {
     <button class="btn secundario largo" data-acao="nova-ficha">${ICONE_MAIS} Nova ficha</button>
 
     <h2 class="secao-titulo">Evolução de carga</h2>
-    ${exercicios.length ? `<div class="lista card">${exercicios.map((x) => `<button class="item-linha clicavel" data-acao="evolucao" data-chave="${esc(x.chave)}">
-        <span class="item-info"><span class="item-nome">${esc(x.nome)}</span><span class="item-sub">${esc(x.grupo || '')} · ${plural(x.vezes, 'treino', 'treinos')}</span></span>
-        <span class="tag tag-neon">PR ${kg(x.pr)} kg</span>${ICONE_SETA_DIR}
-      </button>`).join('')}</div>` : vazioHTML('📈', 'Sem dados ainda', 'Finalize um treino para acompanhar sua evolução e seus recordes.')}
+    ${exercicios.length ? `<div class="lista card tr-evolucao">${exercicios.map((x) => `<div class="item-linha">
+        <button class="tr-evo-mini" data-acao="ver3d-ex" data-chave="${esc(x.chave)}" aria-label="Ver ${esc(x.nome)} em 3D">${miniHTML(movimentoDe(x), 'pequena')}</button>
+        <button class="item-info clicavel" data-acao="evolucao" data-chave="${esc(x.chave)}"><span class="item-nome">${esc(x.nome)}</span><span class="item-sub">${esc(x.grupo || '')} · ${plural(x.vezes, 'treino', 'treinos')}</span></button>
+        <button class="tr-evo-pr" data-acao="evolucao" data-chave="${esc(x.chave)}"><span class="tag tag-neon">PR ${kg(x.pr)} kg</span>${ICONE_SETA_DIR}</button>
+      </div>`).join('')}</div>` : vazioHTML('📈', 'Sem dados ainda', 'Finalize um treino para acompanhar sua evolução e seus recordes.')}
 
     <h2 class="secao-titulo">Histórico</h2>
     ${sessoes.length ? `<div class="lista card">${mostrar.map((s) => `<button class="item-linha clicavel" data-acao="sessao" data-id="${s.id}">
@@ -243,6 +357,8 @@ export function render(el) {
       aoSoltar: (ids) => alterar(() => (dados().treinos.fichas = reordenarPorIds(dados().treinos.fichas, ids))),
     });
   }
+  preencherMiniaturas(el);
+  preaquecer();
 }
 
 // -------------------------------------------------------------
@@ -279,6 +395,7 @@ export function iniciarTreino(fichaId) {
         exId: e.id,
         nome: e.nome,
         grupo: e.grupo,
+        anim: e.anim,
         descanso: e.descanso,
         series: Array.from({ length: Math.max(1, e.series) }, () => ({ reps: e.reps, carga: e.carga, feita: false })),
       })),
@@ -343,8 +460,10 @@ function renderOverlay() {
     const completo = ex.series.every((s) => s.feita);
     return `<section class="ta-ex card ${completo ? 'completo' : ''}">
       <header class="ta-ex-topo">
-        <div><h3>${esc(ex.nome)}</h3>
-        <small>${esc(ex.grupo || '')} · descanso ${ex.descanso}s${pr ? ` · PR ${kg(pr)} kg` : ''}</small></div>
+        <button class="ta-ex-3d" data-acao="como-fazer" data-ex="${i}" aria-label="Como fazer ${esc(ex.nome)} (3D)">${miniHTML(movimentoDe(ex), 'pequena')}<span class="ta-3d-selo">${ICONE_3D}</span></button>
+        <div class="ta-ex-tit"><h3>${esc(ex.nome)}</h3>
+        <small>${esc(ex.grupo || '')} · descanso ${ex.descanso}s${pr ? ` · PR ${kg(pr)} kg` : ''}</small>
+        <button class="btn-texto ta-como" data-acao="como-fazer" data-ex="${i}">${ICONE_3D} Como fazer</button></div>
         ${completo ? `<span class="tag tag-neon">${ICONE_CHECK}</span>` : ''}
       </header>
       <div class="serie serie-cab"><span>Série</span><span>Carga (kg)</span><span>Reps</span><span></span></div>
@@ -380,6 +499,7 @@ function renderOverlay() {
   `;
   const lista = overlay.querySelector('.ta-lista');
   if (lista) lista.scrollTop = rolagem;
+  preencherMiniaturas(overlay);
 }
 
 function descansoHTML(t) {
@@ -406,6 +526,13 @@ function ligarOverlay(o) {
       case 'minimizar':
         fecharOverlay();
         document.dispatchEvent(new CustomEvent('dib-redesenhar'));
+        break;
+      case 'como-fazer':
+        lerInputs();
+        abrirGuia({ itens: itensDeExercicios(t.exercicios), indice: i, titulo: 'Treinando agora', aoTrocar: (it, id) => {
+          salvarAnim(it, id);
+          renderOverlay();
+        } });
         break;
       case 'cancelar':
         if (await confirmar('Descartar este treino? Nada será salvo e nenhum XP será ganho.', { titulo: 'Cancelar treino', ok: 'Descartar', cancelar: 'Voltar', perigo: true })) {
@@ -877,6 +1004,12 @@ function abrirFormExercicio(ex, aoSalvar) {
   const novo = !ex;
   const v = ex || { nome: '', grupo: 'Peito', series: 3, reps: 12, carga: 10, descanso: 60 };
   let grupo = v.grupo;
+  let anim = v.anim || null; // movimento 3D escolhido à mão (senão: pelo nome)
+  const movHTML = (nome) => {
+    const id = movimentoDe({ nome, grupo, anim });
+    const m = id ? listaMovimentos().find((x) => x.id === id) : null;
+    return `${miniHTML(id)}<span class="ex-mov-info"><b>${m ? esc(m.nome) : 'Sem simulação'}</b><small>${m ? (anim ? 'Escolhido por você · toque para ver' : 'Reconhecido pelo nome · toque para ver') : 'Toque para escolher um movimento'}</small></span><span class="tr-3d">${ICONE_3D}<span>3D</span></span>`;
+  };
   abrirSheet({
     titulo: novo ? 'Novo exercício' : 'Editar exercício',
     html: `<form class="form" autocomplete="off">
@@ -893,16 +1026,39 @@ function abrirFormExercicio(ex, aoSalvar) {
           <label class="campo"><span>Descanso (s)</span><input class="entrada" name="descanso" inputmode="numeric" value="${v.descanso}"></label>
         </div>
         <div class="chips-linha">${[30, 45, 60, 90, 120, 180].map((s) => `<button type="button" class="chip" data-desc="${s}">${s}s</button>`).join('')}</div>
+        <div class="campo"><span>Movimento 3D</span>
+          <button type="button" class="ex-mov" data-ex-mov>${movHTML(v.nome)}</button>
+        </div>
         <button class="btn primario largo" type="submit">${novo ? 'Adicionar' : 'Salvar'}</button>
       </form>`,
     aoMontar(corpo, fechar) {
       const form = corpo.querySelector('form');
+      const movBtn = corpo.querySelector('[data-ex-mov]');
+      const atualizarMov = () => {
+        movBtn.innerHTML = movHTML(form.elements.nome.value);
+        preencherMiniaturas(movBtn);
+      };
+      preencherMiniaturas(movBtn);
+      let espera = null;
+      form.elements.nome.addEventListener('input', () => {
+        clearTimeout(espera);
+        espera = setTimeout(atualizarMov, 350);
+      });
       if (novo) setTimeout(() => form.elements.nome.focus(), 320);
       corpo.addEventListener('click', (e) => {
+        if (e.target.closest('[data-ex-mov]')) {
+          const nome = form.elements.nome.value.trim() || 'Exercício';
+          abrirGuia({ itens: [{ nome, grupo, anim, exId: 'form' }], titulo: 'Prévia do movimento', aoTrocar: (_it, id) => {
+            anim = id;
+            atualizarMov();
+          } });
+          return;
+        }
         const g = e.target.closest('[data-grupo]');
         if (g) {
           grupo = g.dataset.grupo;
           corpo.querySelectorAll('[data-grupo]').forEach((b) => b.classList.toggle('on', b === g));
+          atualizarMov();
         }
         const ds = e.target.closest('[data-desc]');
         if (ds) form.elements.descanso.value = ds.dataset.desc;
@@ -922,6 +1078,7 @@ function abrirFormExercicio(ex, aoSalvar) {
           reps: Math.max(1, Math.round(lerNumero(form.elements.reps.value, 10))),
           carga: Math.max(0, Math.round(lerNumero(form.elements.carga.value, 0) * 100) / 100),
           descanso: Math.max(0, Math.round(lerNumero(form.elements.descanso.value, 60))),
+          ...(anim ? { anim } : {}),
         });
         fechar();
       });
